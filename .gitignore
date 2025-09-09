@@ -2,6 +2,11 @@
 
 # dependencies
 node_modules/
+android/
+ios/
+
+expopushnotifications-a7de7-firebase-adminsdk-fbsvc-dd80182a5e.json
+google-services.json
 
 # Expo
 .expo/
