@@ -1,50 +1,174 @@
-# Welcome to your Expo app 👋
+# Expo React Native Push Notifications with FCM Setup Guide
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+## Prerequisites
 
-## Get started
+- Expo account
+- Firebase account
+- React Native project initialized with Expo
 
-1. Install dependencies
+## Firebase Setup
 
-   ```bash
-   npm install
-   ```
+1. Create a new project or choose an existing one in [Firebase Console](https://console.firebase.google.com/)
+2. Add an Android app to your Firebase project:
+   - Enter your Android package name (e.g., `com.yourcompany.yourapp`) | Invalid package name won't work
+   - Download `google-services.json`
 
-2. Start the app
+## Project Configuration
 
-   ```bash
-   npx expo start
-   ```
+### 1. Place Google Services JSON
 
-In the output, you'll find options to open the app in a
+- Put `google-services.json` in the root of your project
+- Alternative location: `/android/app/google-services.json`
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+### 2. Configure app.json
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```json
+{
+  "expo": {
+    "name": "Your App Name",
+    "android": {
+      "package": "com.yourcompany.yourapp",
+      "googleServicesFile": "./google-services.json"
+    }
+  }
+}
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+### 3. Download Firebase Admin Private Key
 
-## Learn more
+1. Go to Firebase Console → Project Settings → Service Accounts
+2. Click "Generate New Private Key"
+3. Save the JSON file securely (never commit to repository)
+4. Upload it to credentials in expo project
 
-To learn more about developing your project with Expo, look at the following resources:
+## Installation
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```bash
+npx expo install expo-notifications
+```
 
-## Join the community
+## Basic Usage
 
-Join our community of developers creating universal apps.
+Create a hook `usePushNotifications`
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+```typescript
+import Constants from "expo-constants";
+import * as Device from "expo-device";
+import * as Notifications from "expo-notifications";
+import { useEffect, useState } from "react";
+import { Platform } from "react-native";
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
+  }),
+});
+
+export interface UsePushNotificationsResult {
+  expoPushToken?: string;
+  notification?: Notifications.Notification;
+}
+
+export const usePushNotifications = (): UsePushNotificationsResult => {
+  const [expoPushToken, setExpoPushToken] = useState<string | undefined>();
+  const [notification, setNotification] =
+    useState<Notifications.Notification>();
+
+  useEffect(() => {
+    registerForPushNotificationsAsync().then((token) =>
+      setExpoPushToken(token)
+    );
+
+    const notificationListener = Notifications.addNotificationReceivedListener(
+      (notification) => {
+        setNotification(notification);
+        console.log(notification);
+      }
+    );
+
+    const responseListener =
+      Notifications.addNotificationResponseReceivedListener((response) => {
+        console.log(response);
+      });
+
+    return () => {
+      Notifications.removeNotificationSubscription(notificationListener);
+      Notifications.removeNotificationSubscription(responseListener);
+    };
+  }, []);
+
+  return {
+    expoPushToken,
+    notification,
+  };
+};
+
+async function registerForPushNotificationsAsync(): Promise<
+  string | undefined
+> {
+  let token;
+
+  if (Platform.OS === "android") {
+    await Notifications.setNotificationChannelAsync("default", {
+      name: "default",
+      importance: Notifications.AndroidImportance.MAX,
+      vibrationPattern: [0, 250, 250, 250],
+      lightColor: "#FF231F7C",
+    });
+  }
+
+  if (Device.isDevice) {
+    const { status: existingStatus } =
+      await Notifications.getPermissionsAsync();
+    let finalStatus = existingStatus;
+
+    if (existingStatus !== "granted") {
+      const { status } = await Notifications.requestPermissionsAsync();
+      finalStatus = status;
+    }
+
+    if (finalStatus !== "granted") {
+      console.log("Failed to get push token for push notification!");
+      return undefined;
+    }
+
+    token = (
+      await Notifications.getExpoPushTokenAsync({
+        projectId: Constants.expoConfig?.extra?.eas.projectId,
+      })
+    ).data;
+  } else {
+    console.log("Must use physical device for Push Notifications");
+  }
+
+  return token;
+}
+```
+
+## Testing Notifications
+
+Send a test notification using the [Expo Notification Tool](https://expo.dev/notifications):
+
+## Important Notes
+
+- Keep `google-services.json` and Firebase private key secure
+- Never commit sensitive credentials to version control
+- Use environment variables for API keys
+- Test thoroughly on real devices
+
+## Troubleshooting
+
+- Ensure correct package name in both Firebase and `app.json`
+- Verify `google-services.json` is in the correct location
+- Check Expo build logs for any configuration errors
+- Confirm Firebase project settings match your app configuration
+
+## References
+
+- [Setup Push Notifications in your Expo App VIDEO](https://www.youtube.com/watch?v=V-hois8dgM4)
+- [Expo Push Notifications Documentation](https://docs.expo.dev/push-notifications/overview/)
+- [Firebase Cloud Messaging Documentation](https://firebase.google.com/docs/cloud-messaging)
